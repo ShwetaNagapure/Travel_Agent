@@ -1,11 +1,11 @@
-import streamlit as st
-import json
+## Travel Agent Code
 
-# Import agents
-from travel_agents import coordinator_agent
+import streamlit as st
+import pandas as pd
+from travel_agent import run_travel_planner
 
 st.set_page_config(
-    page_title="AI Travel Planner",
+    page_title="AI Multi-Agent Travel Planner",
     page_icon="✈️",
     layout="wide"
 )
@@ -14,51 +14,114 @@ st.title("✈️ AI Multi-Agent Travel Planner")
 
 st.markdown(
 """
-This AI system uses multiple agents to generate a travel plan:
+Plan your trips using **AI agents** that collaborate together.
+
+**Agents used:**
 
 • Trip Understanding Agent  
-• RAG Travel Advisor  
-• Budget Planner  
-• Geo Routing Agent
+• Travel Advice RAG Agent  
+• Budget Planning Agent  
+• Geo Routing Agent  
+• Travel Itinerary Agent  
 """
 )
 
-# User Input
-user_query = st.text_area(
-    "Describe your travel plan",
-    placeholder="Example: I want to visit Paris for 5 days with my partner and explore cultural places."
+query = st.text_area(
+    "Enter your travel request",
+    placeholder="Example: I want to visit Japan for 5 days with my wife and explore cultural places"
 )
 
 if st.button("Generate Travel Plan"):
 
-    if user_query.strip() == "":
-        st.warning("Please enter a travel query.")
+    if query.strip() == "":
+        st.warning("Please enter a travel request")
     else:
 
         with st.spinner("AI agents are planning your trip..."):
+            results = run_travel_planner(query)
 
-            result = coordinator_agent(user_query)
+        st.success("Your travel plan is ready!")
 
-        st.success("Travel Plan Generated!")
+        trip_info = results["trip_info"]
+        rag_info = results["rag_info"]
+        budget = results["budget"]
+        geo_plan = results["geo_plan"]
+        itinerary = results["trip_plan"]
 
-        col1, col2 = st.columns(2)
+        tab1, tab2, tab3, tab4, tab5 = st.tabs([
+            "Trip Details",
+            "Travel Advice",
+            "Budget Breakdown",
+            "Geo Routing",
+            "Itinerary"
+        ])
 
-        with col1:
+        # ---------------- Trip Info ----------------
+        with tab1:
+            st.subheader("Trip Information")
 
-            st.subheader("📍 Trip Understanding")
+            col1, col2, col3 = st.columns(3)
 
-            st.json(result["trip_information"])
+            with col1:
+                st.metric("Destination", trip_info.get("destination", "N/A"))
 
-            st.subheader("💰 Budget Plan")
+            with col2:
+                st.metric("Duration", trip_info.get("dates_duration", "N/A"))
 
-            st.write(result["budget_plan"])
+            with col3:
+                st.metric("Travel Style", trip_info.get("travel_style", "N/A"))
 
-        with col2:
+            st.markdown("### Preferences")
+            st.write(trip_info.get("preferences", "Not specified"))
 
-            st.subheader("🧳 Travel Advice")
+        # ---------------- Travel Advice ----------------
+        with tab2:
+            st.subheader("Travel Advice")
+            st.info(rag_info)
 
-            st.write(result["travel_advice"])
+        # ---------------- Budget ----------------
+        with tab3:
+            st.subheader("Budget Plan")
 
-            st.subheader("🗺️ Itinerary")
+            if isinstance(budget, dict):
 
-            st.json(result["itinerary"])
+                df = pd.DataFrame(
+                    budget.items(),
+                    columns=["Category", "Cost (INR)"]
+                )
+
+                st.table(df)
+
+                total = sum(budget.values())
+
+                st.metric("Estimated Total Cost", f"₹ {total:,}")
+
+            else:
+                st.write(budget)
+
+        # ---------------- Geo Routing ----------------
+        with tab4:
+            st.subheader("Places to Visit")
+
+            if isinstance(geo_plan, dict):
+
+                for day, places in geo_plan.items():
+                    with st.expander(day):
+                        for place in places:
+                            st.write(f"📍 {place}")
+
+            else:
+                st.write(geo_plan)
+
+        # ---------------- Itinerary ----------------
+        with tab5:
+            st.subheader("Day-Wise Itinerary")
+
+            if isinstance(itinerary, dict):
+
+                for day, plan in itinerary.items():
+                    st.markdown(f"### {day}")
+                    st.write(plan)
+
+            else:
+                st.write(itinerary)

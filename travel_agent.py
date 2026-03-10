@@ -1,19 +1,22 @@
 import json
-
 from groq import Groq
-from google.colab import userdata
-GROQ_API_KEY = userdata.get("GROK_API")
-client = Groq(api_key=GROQ_API_KEY)
 
+client = Groq(api_key=GROQ_API_KEY)
+import streamlit as st
+import json
+from langchain_community.vectorstores import Chroma
+from langchain_community.embeddings import SentenceTransformerEmbeddings
+from langchain_core.documents import Document
 import nltk
 nltk.download('punkt')
 nltk.download('punkt_tab')
 nltk.download('stopwords')
 
+
 ## RAG
 import pdfplumber
 
-pdf_path = '/content/Aress_Task (9).pdf'
+pdf_path = '/workspaces/Travel_Agent/Aress_Task (9).pdf'
 pdf_text = ''
 
 with pdfplumber.open(pdf_path) as pdf:
@@ -56,9 +59,6 @@ text_chunks = text_splitter.split_text(final_processed_text)
 print(f"Number of text chunks: {len(text_chunks)}")
 print(f"First chunk:\n{text_chunks[0]}")
 
-from langchain_community.vectorstores import Chroma
-from langchain_community.embeddings import SentenceTransformerEmbeddings
-from langchain_core.documents import Document
 
 embeddings = SentenceTransformerEmbeddings(model_name="all-MiniLM-L6-v2")
 
@@ -176,23 +176,28 @@ Your goal is to assist travelers with reliable travel preparation information.
 ### RESPONSE:
 """
     return prompt
+def rag_query(user_query):
 
-def rag_query(Story_Output):
-    retrieved_docs = retrieve_chunks(Story_Output, retriever)
-    final_prompt = build_rag_prompt(Story_Output, retrieved_docs)
+    # Retrieve relevant chunks
+    retrieved_docs = retrieve_chunks(user_query, retriever)
+
+    # Build prompt
+    final_prompt = build_rag_prompt(user_query, retrieved_docs)
+
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
-            {"role": "system", "content": "You are a RAG-based assistant Design To Help People with Travel Plans "},
+            {"role": "system", "content": "You are a RAG-based assistant designed to help with travel preparation."},
             {"role": "user", "content": final_prompt},
         ],
         temperature=0.3
     )
+
     try:
         return response.choices[0].message.content
     except Exception as e:
         print("ERROR extracting content:", e)
-        return None
+        return "RAG agent failed to respond."
 
 ## MCP:
 def get_destination_costs(destination):
@@ -207,7 +212,7 @@ def get_destination_costs(destination):
         "food_per_day": 5000,
         "transport_per_day": 2000,
         "sightseeing_per_day": 4000,
-        "flight_round_trip": 75000,
+        "flight_round_trip": 175000,
         "visa_cost": 8000
     },
 
@@ -279,7 +284,17 @@ def get_destination_costs(destination):
         "sightseeing_per_day": 3000,
         "flight_round_trip": 30000,
         "visa_cost": 2500
-    }
+    },
+
+    "USA": {
+        "currency": "INR",
+        "hotel_per_day": 12500,
+        "food_per_day": 5000,
+        "transport_per_day": 2000,
+        "sightseeing_per_day": 3000,
+        "flight_round_trip": 100000,
+        "visa_cost": 16500
+    },
 }
 
 
@@ -613,11 +628,7 @@ def geo_routing_agent(user_travel_details_json):
         }
 
         # Assuming 'client' is a global Groq client instance available in the environment
-        from groq import Groq
-        from google.colab import userdata
-        GROQ_API_KEY = userdata.get("GROK_API")
-        client = Groq(api_key=GROQ_API_KEY)
-
+        
         response = client.chat.completions.create(
             model="openai/gpt-oss-120b",
             messages=[
@@ -718,8 +729,7 @@ Return ONLY a JSON object in the following format:
         print("Unexpected error:", e)
         return {}
 
- import json
-from groq import Groq
+ 
 
 
 def itinerary_agent(
@@ -803,3 +813,28 @@ Return the output as a **formatted travel guide text**.
         print("Error in itinerary agent:", e)
         return "Failed to generate itinerary."
 
+
+def run_travel_planner(user_query):
+
+    # 1 Trip understanding
+    trip_info = trip_understanding_agent(user_query)
+
+    # 2 RAG travel advice
+    rag_info = rag_query(user_query)
+
+    # 3 Budget
+    budget = Budget_agent(trip_info)
+
+    # 4 Geo routing
+    geo_plan = geo_routing_agent(trip_info)
+
+    # 5 Final planning
+    trip_plan = planning_agent(trip_info, geo_plan)
+
+    return {
+        "trip_info": trip_info,
+        "rag_info": rag_info,
+        "budget": budget,
+        "geo_plan": geo_plan,
+        "trip_plan": trip_plan
+    }
